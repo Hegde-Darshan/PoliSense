@@ -1,4 +1,6 @@
+import base64
 import datetime
+import io
 import math
 import os
 
@@ -10,6 +12,7 @@ from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
     HRFlowable,
+    Image,
     PageTemplate,
     Paragraph,
     Spacer,
@@ -21,6 +24,15 @@ from reportlab.graphics.shapes import Drawing, Wedge, Circle, String, Rect
 from reportlab.graphics import renderPDF
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+
+from ._logo_asset import LOGO_B64
+# Single source of truth for which industry tags are generic "buckets" (e.g. "Manufacturing")
+# vs. specific named sectors — shared with the retriever so the preview's notion of a real
+# sector match matches how results were actually ranked.
+from polisense_core.RetrievalPipeline.pg_retriever import _BROAD_INDUSTRY_TAGS
+
+# Chosen logo asset: "GetSchemes Logo - 2 - Without CG.png", width/height ratio.
+_LOGO_RATIO = 400 / 270
 
 # Register Arial for Unicode support (₹ symbol is not in standard PDF fonts)
 try:
@@ -319,6 +331,18 @@ def _ph(html: str, style: str) -> Paragraph:
     return Paragraph(str(html or ""), STYLES[style])
 
 
+def _logo_flowable(width: float = 82) -> Image:
+    """Embedded GetSchemes logo, decoded from the base64 asset (no file on disk).
+
+    Sized to the header's right column while preserving aspect ratio; the
+    transparent PNG blends onto the white header background.
+    """
+    buf = io.BytesIO(base64.b64decode(LOGO_B64))
+    img = Image(buf, width=width, height=width / _LOGO_RATIO)
+    img.hAlign = "RIGHT"
+    return img
+
+
 # ── Scoring ────────────────────────────────────────────────────────────────────
 
 def _compute_overall_score(results: list, filters: dict) -> int:
@@ -476,19 +500,22 @@ def _header_section(profile: dict, report_id: str, generated: str) -> list:
     person_name   = profile.get("person_name") or business_name
     flowables = []
 
-    # Brand row: name + logo placeholder
-    logo_placeholder = Table(
-        [[_p("YOUR LOGO", "info_label")]],
-        colWidths=[80],
-        style=TableStyle([
-            ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#BBBBBB")),
-            ("LINEDASH", (0, 0), (-1, -1), 2, 2),
-            ("TOPPADDING", (0, 0), (-1, -1), 10),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
-            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ]),
-    )
+    # Brand row: name + embedded logo (falls back to a dashed box if decode fails)
+    try:
+        logo_placeholder = _logo_flowable()
+    except Exception:
+        logo_placeholder = Table(
+            [[_p("YOUR LOGO", "info_label")]],
+            colWidths=[80],
+            style=TableStyle([
+                ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#BBBBBB")),
+                ("LINEDASH", (0, 0), (-1, -1), 2, 2),
+                ("TOPPADDING", (0, 0), (-1, -1), 10),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]),
+        )
     brand_cell = [
         _p("GetSchemes", "brand"),
         _p("Subsidies · Schemes · Grants · Incentives", "tagline"),
@@ -640,19 +667,53 @@ def _score_section(overall_score: int, category_breakdown: list[dict]) -> list:
     return [Spacer(1, 4), outer]
 
 
-def _top_match_section(results: list) -> list:
-    """Show the top-matching scheme name + benefit headline; lock the rest."""
+def _preview_matches_profile(row: dict, filters: dict) -> bool:
+    """True only if the result matches the business on a SPECIFIC named sector.
+
+    Generic bucket tags (``_BROAD_INDUSTRY_TAGS`` — "Manufacturing"/"Other"), "All Sectors",
+    size and enquiry-purpose do NOT qualify. Enquiry-purpose is deliberately excluded: it is
+    too coarse (e.g. almost every incentive is a "Capital Subsidy"), so matching on it would
+    let the preview promote a worse-ranked scheme over a better one. A specific-sector match
+    is the one signal strong enough to override the retriever's ranking for the headline — and
+    it mirrors the retriever, so the preview never features a generic-bucket match (e.g. a
+    Space Technology Policy that merely tags "Manufacturing") over a better-ranked result.
+    """
+    industry = filters.get("industry")
+    if not industry:
+        return False
+    targets = industry if isinstance(industry, list) else [industry]
+    specific_targets = [t for t in targets if t not in _BROAD_INDUSTRY_TAGS]
+    row_inds = row.get("applicable_industries") or []
+    return any(t in row_inds for t in specific_targets)
+
+
+def _top_match_section(results: list, filters: dict | None = None) -> list:
+    """Show the top-matching scheme name + benefit headline; lock the rest.
+
+    Prefer the highest-ranked result that matches the business on a specific named sector;
+    fall back to the #1 result when none qualify (or no industry filter was supplied). Because
+    the retriever is already sector-aware, this only overrides #1 when a lower-ranked scheme
+    explicitly names the prospect's sector — it never demotes a strong #1 for a generic match.
+    """
     if not results:
         return []
 
-    top = results[0]
+    filters = filters or {}
+    top = next(
+        (r for r in results if _preview_matches_profile(r, filters)),
+        results[0],
+    )
     policy_name = top.get("parent_policy_name") or top.get("policy_name") or "—"
     benefit_headline = (
         (top.get("incentive_details") or {}).get("benefit_headline")
         or (top.get("policy_details") or {}).get("benefit_headline")
         or ""
     )
-    hidden_count = len(set(r.get("parent_policy_name") for r in results[1:] if r.get("parent_policy_name")))
+    shown_policy = top.get("parent_policy_name")
+    hidden_count = len(set(
+        r.get("parent_policy_name") for r in results
+        if r.get("parent_policy_name") and r.get("parent_policy_name") != shown_policy
+    ))
 
     rows = [
         [_p("TOP MATCH PREVIEW", "badge")],
@@ -766,6 +827,34 @@ def _no_coverage_section(state: str, covered_label: str) -> list:
         ]),
     )
     return [Spacer(1, 10), callout]
+
+
+def _low_signal_section() -> list:
+    """Honest notice shown when the submission carries no signal to personalise on
+    (empty description, no industry/size/purpose). Shown in place of the top-match
+    callout so we don't present a near-arbitrary #1 result as a confident match."""
+    header = _p("Tell us a bit more to see your top match", "gap_header")
+    body = _ph(
+        "We couldn't find enough detail about your business to pick your best-fit scheme "
+        "with confidence. Add your <b>industry</b> and a short line on <b>what your "
+        "business does</b>, and we'll surface the schemes you're most likely to qualify for.",
+        "gap_body",
+    )
+    callout = Table(
+        [[header], [body]],
+        colWidths=[TEXT_W - 22],
+        style=TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), AMBER_LIGHT),
+            ("BOX", (0, 0), (-1, -1), 1.5, AMBER_BORDER),
+            ("LINEBEFORE", (0, 0), (0, -1), 4, AMBER_BORDER),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LEFTPADDING", (0, 0), (-1, -1), 12),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ]),
+    )
+    return [Spacer(1, 6), callout]
 
 
 def _unlock_section() -> list:
@@ -949,7 +1038,12 @@ def generate_discovery_pdf(query_name: str, entry: dict, output_path: str) -> No
 
     story.extend(_intro_text(profile, results))
     story.extend(_score_section(overall_score, category_breakdown))
-    story.extend(_top_match_section(results))
+    if entry.get("low_signal"):
+        # Nothing to personalise on — show an honest "add more details" notice instead of
+        # a near-arbitrary top match, but keep the rest of the report to drive conversion.
+        story.extend(_low_signal_section())
+    else:
+        story.extend(_top_match_section(results, filters))
     story.extend(_gap_section())
     story.extend(_unlock_section())
     story.extend(_cta_section(payment_link))
