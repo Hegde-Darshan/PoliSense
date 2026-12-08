@@ -1,6 +1,6 @@
 """Build G2 v2 (relevance labels) for the Supabase corpus.
 
-Profiles are reused unchanged from ../g1_profiles.jsonl. Labels reference row indices in
+Profiles come from ../g1_profiles.jsonl, reduced to Karnataka + 5 out-of-state (see KEEP); the reduced set is written to g1_profiles_v2.jsonl. Labels reference row indices in
 corpus.json (this folder; a read-only dump of the Supabase `policies` table, ordered by
 parent_policy_name, policy_name, incentive_name) and are converted here to exact
 (parent_policy_name, incentive_name) keys. When several rows share a key, the highest grade wins.
@@ -374,6 +374,12 @@ L = {
     ],
 }
 
+# Reduced set: all Karnataka profiles + these out-of-state ones. P039/P044 have the National CFC
+# grant as the answer; P019/P023/P046 check that a state with no policies returns nothing strong.
+OUT_OF_STATE_KEEP = {"P039", "P044", "P019", "P023", "P046"}
+KEEP = {p["profile_id"] for p in g1
+        if p["profile"]["geography"] == "Karnataka" or p["profile_id"] in OUT_OF_STATE_KEEP}
+
 NO_RELEVANT_V2 = sorted(pid for pid, labs in L.items() if not any(g >= 2 for _, g, _ in labs))
 
 
@@ -383,6 +389,8 @@ def main():
     out, seen = [], {}
     for p in g1:
         pid = p["profile_id"]
+        if pid not in KEEP:
+            continue
         best = {}
         for idx, grade, why in L[pid]:
             assert 0 <= idx < len(corpus), (pid, idx)
@@ -403,14 +411,18 @@ def main():
         for (parent, inc), (grade, why) in best.items():
             out.append({"profile_id": pid, "parent_policy_name": parent, "incentive_name": inc,
                         "relevance": grade, "rationale": why})
+    with open(os.path.join(HERE, "g1_profiles_v2.jsonl"), "w", encoding="utf-8") as f:
+        for p in g1:
+            if p["profile_id"] in KEEP:
+                f.write(json.dumps(p, ensure_ascii=False) + "\n")
     with open(os.path.join(HERE, "g2_relevance_v2.jsonl"), "w", encoding="utf-8") as f:
         for row in out:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
     c = Counter(r["relevance"] for r in out)
     per = Counter(r["profile_id"] for r in out)
-    print(f"{len(out)} labels  grades={dict(sorted(c.items()))}  profiles_with_labels={len(per)}/{len(ids)}")
+    print(f"{len(out)} labels  grades={dict(sorted(c.items()))}  profiles_with_labels={len(per)}/{len(KEEP)} (kept {len(KEEP)} of {len(ids)} profiles)")
     print(f"parents covered={len({r['parent_policy_name'] for r in out})}/{len({r['parent_policy_name'] for r in corpus})}")
-    print("profiles with no grade>=2 label:", NO_RELEVANT_V2)
+    print("profiles with no grade>=2 label:", [x for x in NO_RELEVANT_V2 if x in KEEP])
 
 
 if __name__ == "__main__":

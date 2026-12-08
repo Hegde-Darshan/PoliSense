@@ -84,7 +84,7 @@ TOP_LEVEL_COLUMNS = [
     "policy_id", "parent_policy_name", "policy_name", "incentive_name", "category",
     "applicable_industries", "applicable_geographies", "applicable_business_sizes",
     "start_year", "end_year", "policy_details", "incentive_details", "search_vector",
-    "embedding", "source_folder", "ingested_at", "approved",
+    "embedding", "source_folder", "ingested_at",
 ]
 
 SEVERITY = {
@@ -183,7 +183,7 @@ def load_data(conn):
                COALESCE(length(search_vector), 0) AS search_vector_len,
                embedding IS NOT NULL AS has_embedding,
                embedding::text AS embedding_text,
-               source_folder, ingested_at, approved
+               source_folder, ingested_at
         FROM policies
         ORDER BY parent_policy_name, policy_name, incentive_name
     """)
@@ -195,7 +195,7 @@ def load_data(conn):
 
     cur.execute("""
         SELECT doc_id::text, parent_policy_name, raw_text, extraction_method, page_count,
-               extraction_quality, source_file_paths, created_at
+               extraction_quality, source_file_paths
         FROM policy_documents
     """)
     cols = [d[0] for d in cur.description]

@@ -39,7 +39,7 @@ def _load(path):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profiles", default=str(DS / "g1_profiles.jsonl"))
+    ap.add_argument("--profiles", default=str(DS / "v2" / "g1_profiles_v2.jsonl"))
     ap.add_argument("--labels", default=str(DS / "v2" / "g2_relevance_v2.jsonl"))
     args = ap.parse_args()
     v = _vocab()

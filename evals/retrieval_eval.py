@@ -758,8 +758,8 @@ def _selftest():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--profiles", type=Path, default=DATASETS / "g1_profiles.jsonl")
-    ap.add_argument("--labels", type=Path, default=DATASETS / "g2_relevance.jsonl")
+    ap.add_argument("--profiles", type=Path, default=DATASETS / "v2" / "g1_profiles_v2.jsonl")
+    ap.add_argument("--labels", type=Path, default=DATASETS / "v2" / "g2_relevance_v2.jsonl")
     ap.add_argument("--top-k", type=int, default=20)
     ap.add_argument("--rel-threshold", type=int, default=2)
     ap.add_argument("--no-ablations", action="store_true")

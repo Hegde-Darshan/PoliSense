@@ -12,9 +12,12 @@ A domain expert should review these labels before the metrics are used to make d
 |---|---|
 | `corpus.json` | Read-only dump of the Supabase `policies` table (330 rows), ordered by `parent_policy_name, policy_name, incentive_name`. The labels in the builder point at row indices in this file. |
 | `build_g2_v2.py` | Hand labels plus the builder. Run `python evals/datasets/v2/build_g2_v2.py` to regenerate the JSONL. |
-| `g2_relevance_v2.jsonl` | 284 graded labels, one per `(profile, incentive key)` |
+| `g1_profiles_v2.jsonl` | The 31 profiles used for scoring: all 26 Karnataka profiles plus 5 out-of-state (P019, P023, P039, P044, P046) |
+| `g2_relevance_v2.jsonl` | 257 graded labels, one per `(profile, incentive key)` |
 
-**Profiles are unchanged.** v2 reuses `../g1_profiles.jsonl` (P001–P047) as is.
+**Profiles are reduced.** v2 starts from `../g1_profiles.jsonl` (P001–P047) and keeps the 26 Karnataka profiles plus 5 out-of-state ones. The 4 profiles with no state and the other 12 out-of-state profiles are dropped; edit `KEEP` in `build_g2_v2.py` to change that.
+
+Why: the corpus is Karnataka only, so out-of-state profiles can only match the 2 National cluster grants. The 2 that have a relevant label (P039, P044) score a perfect 1.0 trivially, which lifted the all-profile average by about 8 nDCG points. The 5 kept are a sanity check: P039 and P044 should find the cluster grants, and P019, P023 and P046 should return nothing strong. **Report the Karnataka numbers as the headline.**
 
 The schema, grading rubric (3 / 2 / 1, unlabelled = 0) and labelling rules are the same as v1 (see `../README.md`):
 - Geography is a hard requirement. The builder asserts it: a profile from another state can only match rows tagged `National`.
@@ -26,7 +29,7 @@ The schema, grading rubric (3 / 2 / 1, unlabelled = 0) and labelling rules are t
 ## How to run against Supabase
 
 ```
-python -m evals.retrieval_eval --labels evals/datasets/v2/g2_relevance_v2.jsonl
+python -m evals.retrieval_eval
 ```
 
 `retrieval_eval` opens the database read-only. `.env` must point at Supabase.
@@ -35,13 +38,12 @@ python -m evals.retrieval_eval --labels evals/datasets/v2/g2_relevance_v2.jsonl
 
 ## Coverage
 
-**Labels by grade:** 3: 40 · 2: 79 · 1: 165 (284 in total). Every one of the 22 parent policies has at least one label.
+**Labels by grade:** 3: 40 · 2: 75 · 1: 142 (257 in total). Every one of the 22 parent policies has at least one label.
 
-**Profiles with at least one label:** 36 of 47. **Profiles with a grade-2-or-higher label:** 29 of 47.
+**Profiles with at least one label:** 28 of 31. **Profiles with a grade-2-or-higher label:** 27 of 31.
 
-**Profiles with no grade-2-or-higher label (18):**
-- P001, P007, P017, P018, P019, P020, P021, P022, P023, P024, P040, P041, P042, P043 and P046 are outside Karnataka, or out of scope (P046).
-- P015 (solar EPC), P016 (women's incubator) and P045 (vague) have nothing that fits.
+**Profiles with no grade-2-or-higher label (4):**
+- P019, P023 and P046 are the out-of-state sanity checks (nothing strong should come back). P016 (women's incubator) has nothing that fits in the corpus.
 
 These profiles return `None` for recall, MRR and similar metrics, and are skipped in averages. They are still useful for the geography‑violation check and as "should return nothing strong" cases.
 
