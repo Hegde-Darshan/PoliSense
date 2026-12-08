@@ -1,0 +1,13 @@
+# Slim intake/status service for Zoho. No ML libraries, no DB access: it only talks to GCS.
+FROM python:3.11-slim
+
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app
+
+RUN pip install --no-cache-dir "functions-framework>=3.8,<4" "google-cloud-storage==3.17.1"
+
+COPY polisense_core/__init__.py polisense_core/__init__.py
+COPY polisense_core/cloud/__init__.py polisense_core/cloud/gcs_queue.py polisense_core/cloud/intake.py polisense_core/cloud/
+
+# Cloud Run sets $PORT.
+CMD exec functions-framework --source=polisense_core/cloud/intake.py --target=intake --port=${PORT:-8080}

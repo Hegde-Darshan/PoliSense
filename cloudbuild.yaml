@@ -1,0 +1,22 @@
+# Builds and pushes both images to Artifact Registry.
+#   gcloud builds submit --config=cloudbuild.yaml
+substitutions:
+  _REGION: asia-south1
+  _REPO: polisense
+  _TAG: test
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.intake",
+           "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/intake:${_TAG}", "."]
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.batch",
+           "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/batch:${_TAG}", "."]
+
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/intake:${_TAG}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/batch:${_TAG}
+
+options:
+  machineType: E2_HIGHCPU_8
+timeout: 3600s

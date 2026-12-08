@@ -1,0 +1,11 @@
+# Allowlist of what `gcloud builds submit` uploads. Keeps .env*, keys/, venv/ and data
+# off Cloud Build. Check with: gcloud meta list-files-for-upload
+*
+!polisense_core/
+!polisense_core/**
+!requirements.txt
+!Dockerfile.intake
+!Dockerfile.batch
+!cloudbuild.yaml
+!.dockerignore
+__pycache__/

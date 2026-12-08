@@ -1,0 +1,5 @@
+# Allowlist: only what the images need. Keeps .env*, keys/, venv/ and data out of the build.
+*
+!polisense_core
+!requirements.txt
+**/__pycache__

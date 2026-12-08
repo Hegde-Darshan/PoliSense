@@ -1,0 +1,24 @@
+# Batch report generator (Cloud Run Job). One image for both report types;
+# the job sets PIPELINE_TYPE=discovery or assessment.
+FROM python:3.11-slim
+
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app HF_HOME=/models SENTENCE_TRANSFORMERS_HOME=/models
+
+# gcc + libpq-dev build psycopg2; fonts-liberation gives the Teaser PDF a font with the ₹ glyph.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc libpq-dev fonts-liberation \
+ && rm -rf /var/lib/apt/lists/*
+
+# CPU-only torch first, so sentence-transformers does not pull the multi-GB CUDA build.
+RUN pip install --no-cache-dir "torch==2.8.0" --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Bake the embedding + reranker models into the image so job starts don't download them.
+RUN python -c "from sentence_transformers import SentenceTransformer, CrossEncoder; \
+SentenceTransformer('BAAI/bge-small-en-v1.5'); CrossEncoder('BAAI/bge-reranker-base')"
+
+COPY polisense_core ./polisense_core
+
+CMD ["python", "-m", "polisense_core.cloud.batch_runner"]

@@ -34,15 +34,23 @@ from polisense_core.RetrievalPipeline.pg_retriever import _BROAD_INDUSTRY_TAGS
 # Chosen logo asset: "GetSchemes Logo - 2 - Without CG.png", width/height ratio.
 _LOGO_RATIO = 400 / 270
 
-# Register Arial for Unicode support (₹ symbol is not in standard PDF fonts)
-try:
-    pdfmetrics.registerFont(TTFont("ArialT", r"C:\Windows\Fonts\arial.ttf"))
-    pdfmetrics.registerFont(TTFont("ArialT-Bold", r"C:\Windows\Fonts\arialbd.ttf"))
-    _UNICODE_FONT = "ArialT"
-    _UNICODE_FONT_BOLD = "ArialT-Bold"
-except Exception:
-    _UNICODE_FONT = "Helvetica"
-    _UNICODE_FONT_BOLD = "Helvetica-Bold"
+# Register a Unicode TTF (₹ symbol is not in standard PDF fonts): Arial on Windows,
+# Liberation Sans (Arial-metric, `fonts-liberation` package) in the Linux container.
+_UNICODE_FONT = "Helvetica"
+_UNICODE_FONT_BOLD = "Helvetica-Bold"
+for _regular, _bold in (
+    (r"C:\Windows\Fonts\arial.ttf", r"C:\Windows\Fonts\arialbd.ttf"),
+    ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+):
+    try:
+        pdfmetrics.registerFont(TTFont("ArialT", _regular))
+        pdfmetrics.registerFont(TTFont("ArialT-Bold", _bold))
+        _UNICODE_FONT = "ArialT"
+        _UNICODE_FONT_BOLD = "ArialT-Bold"
+        break
+    except Exception:
+        continue
 
 # ── Colours ────────────────────────────────────────────────────────────────────
 NAVY         = colors.HexColor("#1B3A6B")

@@ -21,7 +21,8 @@ dependencies = [
     "requests",
     "schedule",
     "numpy",
-    "google-cloud-aiplatform"]
+    "google-cloud-aiplatform",
+    "google-cloud-storage"]
 
 [tool.setuptools.packages.find]
 where = ["."]

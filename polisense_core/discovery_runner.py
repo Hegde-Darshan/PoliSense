@@ -314,6 +314,8 @@ def _parse_json_array(raw) -> List[str]:
     """Parse a JSON-array string like '["A","B"]' into a list of strings."""
     if not raw and raw != 0:
         return []
+    if isinstance(raw, list):  # native JSON array from the API body
+        return [str(v) for v in raw]
     if not isinstance(raw, str):
         return [str(raw)]
     try:
